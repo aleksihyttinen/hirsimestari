@@ -4,7 +4,9 @@ export type PieceKind =
   | 'sill' | 'joist' | 'wall' | 'tie' | 'gable' | 'purlin' | 'ridge'
   // Sisätyöt (room) pieces.
   | 'breaker' | 'valve' | 'cable' | 'pipe' | 'switch' | 'light' | 'alarm' | 'socket' | 'heater' | 'sink' | 'tap'
-  | 'wc' | 'shower' | 'basin' | 'vent' | 'control' | 'lamp' | 'kiuas' | 'bench';
+  | 'wc' | 'shower' | 'basin' | 'vent' | 'control' | 'lamp' | 'kiuas' | 'bench'
+  // Liiteri: a log to split (pölkky), the axe, and a split half (halko).
+  | 'bolt' | 'axe' | 'firewood';
 export type Phase = 'build' | 'paint' | 'done';
 
 /** Sisusta: furniture the player places, and the fixtures already in the house. */
@@ -86,8 +88,9 @@ export interface Building {
   name: string;
   targets: Target[];
   /** 'runko' = Hirsityöt mode: all slots shown, the player works out the order. 'sisa' = Sisätyöt: a room, pieces are fastened.
-   * 'pohja' = Sisusta: a floor plan furnished freely on a grid (`plan`; `targets` is empty). */
-  mode?: 'runko' | 'sisa' | 'pohja';
+   * 'pohja' = Sisusta: a floor plan furnished freely on a grid (`plan`; `targets` is empty).
+   * 'liiteri' = logs are lifted on the block, split and stacked. */
+  mode?: 'runko' | 'sisa' | 'pohja' | 'liiteri';
   plan?: Plan;
   /** Frame stands on corner stones (nurkkakivet) instead of a continuous kivijalka. */
   stones?: boolean;

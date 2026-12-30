@@ -1,7 +1,7 @@
-import { KIND_LABEL, SHUTOFF, SHUTON } from './buildings';
+import { KIND_LABEL, PLACE_HINT, SHUTOFF, SHUTON } from './buildings';
 import type { Building, Phase, PieceKind, Project, Target } from './types';
 
-/** Phase after the last piece: houses go on to painting, frames and rooms are done. */
+/** Phase after the last piece: houses go on to painting, frames, rooms and the liiteri are done. */
 export const finished = (b: Building): Phase => (b.mode ? 'done' : 'paint');
 
 export const isPlaced = (p: Project, id: string) => p.placed.includes(id);
@@ -67,6 +67,15 @@ export function paint(p: Project, targetId: string, color: string | null): Proje
 export const unplaced = (b: Building, p: Project, kind: PieceKind) =>
   b.targets.filter((t) => t.kind === kind && !isPlaced(p, t.id)).length;
 
+/** Progress as [done, all]: pieces placed. Liiteri counts only the stacked halves, which the player can see. */
+export const progress = (b: Building, p: Project): [number, number] => {
+  const ts = b.mode === 'liiteri' ? b.targets.filter((t) => t.kind === 'firewood') : b.targets;
+  return [ts.filter((t) => isPlaced(p, t.id)).length, ts.length];
+};
+/** How many the tray shows. Liiteri: the halves lying on the block, and no number for the axe, which is never used up. */
+export const trayCount = (b: Building, p: Project, kind: PieceKind): number | null =>
+  kind === 'axe' ? null : kind === 'firewood' ? available(b, p).filter((t) => t.kind === kind).length : unplaced(b, p, kind);
+
 /** Fisher-Yates shuffle into a new array. */
 export function shuffle<T>(xs: T[], rand = Math.random): T[] {
   const a = [...xs];
@@ -82,7 +91,7 @@ export const choices = <T>(right: T, all: T[], rand = Math.random): T[] =>
   shuffle([right, ...shuffle(all.filter((x) => x !== right), rand).slice(0, 2)], rand);
 
 // "Aseta" fits both tapping and dragging; naming the piece and the ＋ keeps it concrete.
-export const placeHint = (k: PieceKind) => `Aseta ${KIND_LABEL[k].toLowerCase()} kohtaan, jossa on ＋.`;
+export const placeHint = (k: PieceKind) => PLACE_HINT[k] ?? `Aseta ${KIND_LABEL[k].toLowerCase()} kohtaan, jossa on ＋.`;
 /** The piece in use: the only open kind, else the player's choice if it is still open. */
 export const pickKind = (kinds: PieceKind[], selKind: PieceKind | null) =>
   kinds.length === 1 ? kinds[0]! : selKind && kinds.includes(selKind) ? selKind : null;

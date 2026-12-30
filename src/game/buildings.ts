@@ -7,6 +7,7 @@ export const KIND_LABEL: Record<PieceKind, string> = {
   alarm: 'Palovaroitin', socket: 'Pistorasia', heater: 'Lämminvesivaraaja', sink: 'Tiskiallas', tap: 'Hana',
   wc: 'WC-istuin', shower: 'Suihku', basin: 'Pesuallas', vent: 'Poistoventtiili', control: 'Ohjauskeskus', lamp: 'Saunavalaisin',
   kiuas: 'Sähkökiuas', bench: 'Lauteet',
+  bolt: 'Pölkky', axe: 'Kirves', firewood: 'Halko',
 };
 export const DEFAULT_COLOR: Record<PieceKind, string> = {
   log: '#c98a4b', door: '#8a5a2b', window: '#bfe3f5', roof: '#9a4a32', chimney: '#7a7a72', fire: '#f08a24', pier: '#d9a86a', porch: '#efe6d4',
@@ -15,6 +16,7 @@ export const DEFAULT_COLOR: Record<PieceKind, string> = {
   alarm: '#f4f0e8', socket: '#f4f0e8', heater: '#e8e8e2', sink: '#e6d3b0', tap: '#9aa3ab',
   wc: '#f4f0e8', shower: '#9aa3ab', basin: '#f4f0e8', vent: '#f4f0e8', control: '#3a3a38', lamp: '#d9a86a',
   kiuas: '#4a4a48', bench: '#e2c08a',
+  bolt: '#b98a5a', axe: '#c0392b', firewood: '#efcf95',
 };
 /** Hewing tools, shown below the log not in step order. A step's `wrong` completes "<tool> ei sovi …". */
 export type Tool = 'marauta' | 'piilukirves' | 'kourutaltta' | 'saha';
@@ -88,6 +90,13 @@ export const SHUTOFF: Partial<Record<PieceKind, string>> = {
 export const SHUTON: Partial<Record<PieceKind, string>> = {
   breaker: 'Kytke virta takaisin. Napauta sähkökeskusta.',
   valve: 'Avaa vesi. Napauta pääventtiiliä.',
+};
+
+/** Liiteri: what to do with each piece, instead of the general "Aseta … kohtaan" hint. */
+export const PLACE_HINT: Partial<Record<PieceKind, string>> = {
+  bolt: 'Nosta pölkky alustalle. Napauta kohtaa, jossa on ＋.',
+  axe: 'Halkaise pölkky kirveellä. Napauta pölkkyä.',
+  firewood: 'Pinoa halko liiteriin. Napauta kohtaa, jossa on ＋.',
 };
 
 /** What a frame piece does; said in Hirsityöt after placing it or when it is tried in the wrong place. */
@@ -418,5 +427,20 @@ export const omakotitalo: Building = {
   },
 };
 
-export const BUILDINGS: Building[] = [laavu, sauna, mokki, aitta, talorunko, pirtti, keittio, kylpyhuone, loylyhuone, pihasauna, mokkipohja, omakotitalo];
+/** Liiteri: how many logs are split. Each gives two halves; the shed holds four in a row, so an even number fills whole rows. */
+const BOLTS = 6;
+// Every step is a target: log i on the block, the axe on it, then its two halves in the shed (in either order), then log i+1.
+export const liiteri: Building = {
+  id: 'liiteri',
+  name: 'Liiteri',
+  mode: 'liiteri',
+  targets: Array.from({ length: BOLTS }, (_, i): Target[] => [
+    { id: `b${i}`, kind: 'bolt', name: `Pölkky ${i + 1}`, x: 106, y: 182, w: 44, h: 50, after: i ? [`h${2 * i - 2}`, `h${2 * i - 1}`] : [] },
+    { id: `a${i}`, kind: 'axe', name: `Pölkky ${i + 1}`, x: 106, y: 182, w: 44, h: 50, after: [`b${i}`] },
+    ...[2 * i, 2 * i + 1].map((n): Target => (
+      { id: `h${n}`, kind: 'firewood', name: `Halko ${n + 1}`, x: 180 + 44 * (n % 4), y: 226 - 40 * Math.floor(n / 4), w: 44, h: 40, after: [`a${i}`] })),
+  ]).flat(),
+};
+
+export const BUILDINGS: Building[] = [laavu, sauna, mokki, aitta, talorunko, pirtti, keittio, kylpyhuone, loylyhuone, pihasauna, mokkipohja, omakotitalo, liiteri];
 export const getBuilding = (id: string): Building | undefined => BUILDINGS.find((b) => b.id === id);

@@ -14,12 +14,24 @@ const ROUND = new Set<PieceKind>(['sill', 'joist', 'purlin', 'ridge']);
 const USABLE = new Set<PieceKind>(['switch', 'tap', 'shower', 'control']);
 const POWERED_BY: Partial<Record<PieceKind, PieceKind[]>> = { light: ['switch'], lamp: ['control'], kiuas: ['control'] };
 /** Shut-offs are tapped, not placed: the ring says what tapping does. */
-const SHUT_VERB: Partial<Record<PieceKind, string>> = { breaker: 'Katkaise virta', valve: 'Sulje vesi' };
+const SHUT_VERB: Partial<Record<PieceKind, string>> = { breaker: 'Katkaise virta', valve: 'Sulje vesi', axe: 'Halkaise' };
 const ON_VERB: Partial<Record<PieceKind, string>> = { breaker: 'Kytke virta', valve: 'Avaa vesi' };
 
 // A lean roof is a 20-unit thick slab rising from bottom-left to top-right.
 const roofPoints = ({ x, y, w, h, lean }: Box) =>
   lean ? `${x},${y + h - 20} ${x + w},${y} ${x + w},${y + 20} ${x},${y + h}` : `${x},${y + h} ${x + w},${y + h} ${x + w / 2},${y}`;
+
+/** A split half seen from its end, lying on its flat side. */
+const domePath = ({ x, y, w, h }: Box) => `M${x + 1} ${y + h - 1}V${y + h * 0.62}Q${x + 1} ${y + 2} ${x + w / 2} ${y + 2}Q${x + w - 1} ${y + 2} ${x + w - 1} ${y + h * 0.62}V${y + h - 1}Z`;
+
+/** An axe lying along +x from the hand at 0,0; the edge points down (+y). */
+const Axe = () => (
+  <>
+    <rect x={-6} y={-3.5} width={62} height={7} rx={3} fill="#d9a86a" {...ST} />
+    <path d="M42 -7H54V6L58 20Q48 25 38 20L42 6Z" fill={DEFAULT_COLOR.axe} {...ST} />
+    <path d="M38 20Q48 25 58 20L56.5 14H39.5Z" fill="#d5dade" {...ST} />
+  </>
+);
 
 /** A placed piece. `on`: power or water on, the light lit, the tap running. */
 function Shape({ t, fill, on = false }: { t: Box; fill: string; on?: boolean }) {
@@ -197,6 +209,27 @@ function Shape({ t, fill, on = false }: { t: Box; fill: string; on?: boolean }) 
         <path d={`M${x + w - 8} ${y + 8}H${x + 8}v10`} fill="none" stroke={fill} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
       </>
     );
+  if (t.kind === 'firewood')
+    return (
+      <>
+        <path d={domePath(t)} fill={fill} {...ST} strokeWidth={4} />
+        {/* Growth rings round the pith on the split side, and a drying crack. */}
+        {[0.12, 0.23, 0.34].map((r) => <path key={r} d={`M${x + w * (0.5 - r)} ${y + h - 3}A${w * r} ${h * r * 1.8} 0 0 1 ${x + w * (0.5 + r)} ${y + h - 3}`} fill="none" stroke="#5a3a1c" strokeOpacity={0.4} strokeWidth={1.5} />)}
+        <path d={`M${x + w / 2} ${y + h - 4}L${x + w * 0.66} ${y + h * 0.3}`} stroke="#5a3a1c" strokeOpacity={0.6} strokeWidth={2} strokeLinecap="round" />
+      </>
+    );
+  // Pölkky: a short log standing on its end.
+  if (t.kind === 'bolt')
+    return (
+      <>
+        <path d={`M${x} ${y + 7}V${y + h - 5}Q${x + w / 2} ${y + h + 3} ${x + w} ${y + h - 5}V${y + 7}Z`} fill={fill} {...ST} />
+        <path d={`M${x + w * 0.25} ${y + 22}v12M${x + w * 0.55} ${y + 28}v12M${x + w * 0.8} ${y + 20}v10`} stroke="#5a3a1c" strokeOpacity={0.5} strokeWidth={2} strokeLinecap="round" />
+        <ellipse cx={x + w / 2} cy={y + 7} rx={w / 2} ry={7} fill={DEFAULT_COLOR.firewood} {...ST} />
+        <ellipse cx={x + w / 2} cy={y + 7} rx={w / 4} ry={3} fill="none" stroke="#5a3a1c" strokeOpacity={0.5} strokeWidth={1.5} />
+      </>
+    );
+  // Only the tray icon: in the picture the person holds the axe (Yard).
+  if (t.kind === 'axe') return <g transform={`translate(${x + 10} ${y + h * 0.4}) scale(1.15)`}><Axe /></g>;
   if (ROUND.has(t.kind))
     return (
       <>
@@ -268,7 +301,8 @@ function Shape({ t, fill, on = false }: { t: Box; fill: string; on?: boolean }) 
 /** An empty slot: a plain solid shadow. The active one is yellow with a blue edge and a plus mark. */
 function Slot({ t, hot }: { t: Target; hot: boolean }) {
   // A shut-off is the object itself: an outline round it and the ＋ at its corner, so the lever stays visible.
-  if (t.kind in SHUTOFF)
+  // The axe's slot is the log on the block, which must stay visible too.
+  if (t.kind in SHUTOFF || t.kind === 'axe')
     return (
       <>
         <rect x={t.x - 6} y={t.y - 6} width={t.w + 12} height={t.h + 12} rx={8} fill="transparent" stroke="#0b5cad" strokeWidth={5} />
@@ -286,6 +320,8 @@ function Slot({ t, hot }: { t: Target; hot: boolean }) {
     <>
       {t.kind === 'roof' ? (
         <polygon points={roofPoints(t)} {...common} />
+      ) : t.kind === 'firewood' ? (
+        <path d={domePath(t)} {...common} />
       ) : (
         <rect x={t.x} y={t.y + 1} width={t.w} height={t.h - 2} rx={ROUND.has(t.kind) ? t.w / 2 : BAR.has(t.kind) ? t.h / 2 - 1 : 4} {...common} />
       )}
@@ -319,6 +355,8 @@ interface SceneProps {
   /** Sisätyöt, finished room: tap the switch or the tap to try it. `lit` = kinds switched on. */
   onUse?: (id: string) => void;
   lit?: PieceKind[];
+  /** Liiteri: the axe was just used, so the swing is played. */
+  swing?: boolean;
   /** Sisusta: a piece is chosen (from the tray or the plan), so the free cells take taps. */
   placing?: boolean;
   selPiece?: string | null;
@@ -790,7 +828,60 @@ export function Scene(props: SceneProps) {
   return props.building.plan ? <PlanScene {...props} /> : <BuildScene {...props} />;
 }
 
-function BuildScene({ building, project, selKind = null, thumb = false, svgRef, onSlot, onPaint, onUse, lit = [], nest }: SceneProps) {
+/** Liiteri: the shed, the logs still to split, the block with what is on it, and the person with the axe. */
+function Yard({ building, project, swing }: { building: Building; project: Project; swing: boolean }) {
+  const has = (t: Target) => isPlaced(project, t.id);
+  const bolts = building.targets.filter((t) => t.kind === 'bolt');
+  const waiting = bolts.filter((t) => !has(t)).length;
+  const last = bolts.filter(has).pop();
+  const split = building.targets.some((t) => t.kind === 'axe' && has(t) && t.after[0] === last?.id);
+  // The last log's halves not yet stacked are still on the block.
+  const halves = last && split ? building.targets.filter((t) => t.kind === 'firewood' && !has(t) && t.after.some((a) => building.targets.find((x) => x.id === a)?.after[0] === last.id)).length : 0;
+  const skin = '#e8b48c';
+  return (
+    <g>
+      {/* Liiteri: open front, plank back wall, floor off the ground, single-slope roof. */}
+      <polygon points="176,112 360,84 360,266 176,266" fill="#8a6a48" {...ST} />
+      {[1, 2, 3, 4, 5, 6, 7].map((i) => <line key={i} x1={176 + 23 * i} x2={176 + 23 * i} y1={112 - 3.5 * i} y2={266} stroke="#6b4e31" strokeWidth={2} />)}
+      <rect x={168} y={266} width={200} height={8} rx={2} fill="#a0703f" {...ST} />
+      <rect x={168} y={112} width={11} height={162} fill="#b07a42" {...ST} />
+      <rect x={357} y={84} width={11} height={190} fill="#b07a42" {...ST} />
+      <polygon points="156,104 380,70 380,88 156,122" fill="#6f7f5f" {...ST} />
+      {/* The heap of logs still to split. */}
+      {Array.from({ length: waiting }, (_, i) => <Shape key={i} t={{ kind: 'sill', x: 1 + 21 * (i % 2), y: 249 - 21 * Math.floor(i / 2), w: 22, h: 22 }} fill={DEFAULT_COLOR.bolt} />)}
+      {/* Hakkuupölkky, the block. */}
+      <path d="M98 238V268Q128 278 158 268V238Z" fill="#8f5e30" {...ST} />
+      <ellipse cx={128} cy={238} rx={30} ry={8} fill="#d9a86a" {...ST} />
+      {last && !split && <Shape t={last} fill={DEFAULT_COLOR.bolt} />}
+      <g className={swing ? 'chips' : undefined}>
+        {halves > 1 && <path d="M96 190Q104 181 114 188L122 234Q112 239 104 234Z" fill={DEFAULT_COLOR.bolt} {...ST} />}
+        {halves > 1 && <path d="M106 185L114 188L122 234L116 236Z" fill={DEFAULT_COLOR.firewood} {...ST} />}
+        {halves > 0 && <path d="M160 190Q152 181 142 188L134 234Q144 239 152 234Z" fill={DEFAULT_COLOR.bolt} {...ST} />}
+        {halves > 0 && <path d="M150 185L142 188L134 234L140 236Z" fill={DEFAULT_COLOR.firewood} {...ST} />}
+      </g>
+      {/* Until the axe lands the log is still whole. */}
+      {swing && last && <g className="whole" opacity={0}><Shape t={last} fill={DEFAULT_COLOR.bolt} /></g>}
+      {/* The person: boots, trousers, checked shirt, head with a woolly hat. */}
+      <path d="M52 222H76L77 264H66L64 236L62 264H51Z" fill="#3d5a80" {...ST} />
+      <path d="M50 262H63V272H50ZM66 262H78Q84 264 84 272H66Z" fill="#4a3b2c" {...ST} />
+      <path d="M52 226V182Q52 170 64 170Q76 170 76 182V226Z" fill="#a63a2a" {...ST} />
+      <path d="M60 172V224M68 172V224M53 190H75M53 206H75" stroke="#f4f0e8" strokeOpacity={0.55} strokeWidth={2} />
+      <circle cx={65} cy={153} r={15} fill={skin} {...ST} />
+      <path d="M49 150Q49 133 65 133Q81 133 81 150Z" fill="#3f7f4a" {...ST} />
+      <circle cx={65} cy={132} r={4} fill="#f4f0e8" {...ST} />
+      <circle cx={73} cy={155} r={2} fill="#2b2118" />
+      <path d="M69 161Q73 164 76 161" fill="none" stroke="#2b2118" strokeWidth={2} strokeLinecap="round" />
+      {/* Arm and axe turn round the shoulder (64,184): down at rest, in the block after a chop. */}
+      <g className={swing ? 'swing' : undefined} transform={`translate(64 184) rotate(${halves ? 36 : 62})`}>
+        <g transform={`translate(32 0)${halves ? '' : ' scale(1 -1)'}`}><Axe /></g>
+        <rect x={-6} y={-6} width={34} height={12} rx={6} fill="#a63a2a" {...ST} />
+        <circle cx={32} cy={0} r={6.5} fill={skin} {...ST} />
+      </g>
+    </g>
+  );
+}
+
+function BuildScene({ building, project, selKind = null, thumb = false, svgRef, onSlot, onPaint, onUse, lit = [], swing = false, nest }: SceneProps) {
   // A shut-off is on until it is turned off, and again once its `on` target is placed.
   const shutOn = (k: PieceKind) => {
     const ts = building.targets.filter((t) => t.kind === k);
@@ -800,7 +891,7 @@ function BuildScene({ building, project, selKind = null, thumb = false, svgRef, 
     t.kind in SHUTOFF ? shutOn(t.kind) : (POWERED_BY[t.kind] ?? [t.kind]).some((k) => lit.includes(k));
   const open = thumb || project.phase !== 'build' ? [] : openTargets(building, project).map((t) => t.id);
   return (
-    <svg ref={svgRef} viewBox={thumb && !nest ? '40 10 320 280' : '0 0 400 300'} role={thumb ? 'img' : 'group'} aria-label={building.name} aria-hidden={thumb || undefined}
+    <svg ref={svgRef} viewBox={thumb && building.mode === 'liiteri' ? '0 20 400 280' : thumb && !nest ? '40 10 320 280' : '0 0 400 300'} role={thumb ? 'img' : 'group'} aria-label={building.name} aria-hidden={thumb || undefined}
       {...(nest && { x: 0, y: 0, width: 400, height: 300 })}>
       {/* A room: log wall seen from inside and a plank floor; outside: grass. */}
       {building.mode === 'sisa' && (
@@ -811,6 +902,7 @@ function BuildScene({ building, project, selKind = null, thumb = false, svgRef, 
         </>
       )}
       {!nest && <rect x={0} y={270} width={400} height={30} fill={building.mode === 'sisa' ? '#a0703f' : '#7fae7a'} />}
+      {building.mode === 'liiteri' && <Yard building={building} project={project} swing={swing} />}
       {/* Kivijalka under the two kengityshirret, which frames list first; or a corner stone under each. */}
       {building.mode === 'runko' && building.stones && building.targets.slice(0, 2).map((t) => <rect key={t.id} x={t.x - 4} y={t.y + t.h} width={t.w + 8} height={270 - t.y - t.h} rx={4} fill="#9a9a92" {...ST} />)}
       {building.mode === 'runko' && !building.stones && <rect x={building.targets[0]!.x - 4} y={252} width={building.targets[1]!.x + building.targets[1]!.w - building.targets[0]!.x + 8} height={18} rx={3} fill="#9a9a92" {...ST} />}
@@ -823,6 +915,7 @@ function BuildScene({ building, project, selKind = null, thumb = false, svgRef, 
         // A turn-on target shares its shut-off's place: the shut-off draws the fixture, this only adds its slot.
         if (t.on && (isPlaced(project, t.id) || !open.includes(t.id) || !onSlot)) return null;
         if (isPlaced(project, t.id)) {
+          if (t.kind === 'bolt' || t.kind === 'axe') return null; // drawn by Yard
           const fill = project.colors[t.id] ?? DEFAULT_COLOR[t.kind];
           const act = thumb || project.phase === 'build' ? null
             : onPaint ? { verb: 'Maalaa', fn: onPaint } : onUse && (USABLE.has(t.kind) || t.kind in SHUTOFF) ? { verb: 'Kokeile', fn: onUse } : null;
@@ -884,6 +977,9 @@ const ICON: Record<PieceKind, Box> = {
   lamp: { kind: 'lamp', x: 12, y: 12, w: 66, h: 32 },
   kiuas: { kind: 'kiuas', x: 24, y: 0, w: 42, h: 56 },
   bench: { kind: 'bench', x: 2, y: 4, w: 86, h: 50 },
+  bolt: { kind: 'bolt', x: 24, y: 2, w: 42, h: 50 },
+  axe: { kind: 'axe', x: 4, y: 3, w: 82, h: 50 },
+  firewood: { kind: 'firewood', x: 20, y: 5, w: 50, h: 46 },
 };
 
 /** `lean` draws the laavu roof so the tray matches the slot. */

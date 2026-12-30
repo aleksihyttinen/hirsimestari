@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, CARVE_STEPS, FIX, FIX_TOOLS, KIND_LABEL, MATERIALS, SHUTOFF, SHUTON, TOOLS, aitta, keittio, kylpyhuone, laavu, loylyhuone, mokki, mokkipohja, omakotitalo, pihasauna, pirtti, sauna, talorunko } from './buildings';
+import { BUILDINGS, CARVE_STEPS, FIX, FIX_TOOLS, KIND_LABEL, MATERIALS, SHUTOFF, SHUTON, TOOLS, aitta, keittio, kylpyhuone, laavu, liiteri, loylyhuone, mokki, mokkipohja, omakotitalo, pihasauna, pirtti, sauna, talorunko } from './buildings';
 import { isDrag } from './gesture';
-import { available, availableKinds, canPlace, choices, hintFor, nearestTarget, needsCarve, paint, place, remainingKinds, undo, whyNot } from './rules';
+import { available, availableKinds, canPlace, choices, hintFor, nearestTarget, needsCarve, paint, place, progress, remainingKinds, trayCount, undo, whyNot } from './rules';
 import { loadData, newProject, saveData, type Store } from './storage';
 import { fitNear, left, missing, recognized, turnNear, whyNotFit } from './plan';
 import type { Furniture, Project } from './types';
@@ -62,6 +62,40 @@ describe('other buildings', () => {
     expect(available(mokki, p).map((t) => t.id)).toEqual(['door', 'w1', 'w2']);
     p = place(mokki, place(mokki, p, 'door'), 'w1');
     expect(availableKinds(mokki, p)).toEqual(['window', 'porch']);
+  });
+});
+
+describe('liiteri', () => {
+  const run = (ids: string[]) => ids.reduce((p, id) => place(liiteri, p, id), newProject('liiteri', 'p'));
+  it('repeats log, axe, two halves in either order', () => {
+    expect(availableKinds(liiteri, run([]))).toEqual(['bolt']);
+    expect(hintFor(liiteri, run(['b0']), null)).toContain('kirveellä');
+    expect(available(liiteri, run(['b0', 'a0'])).map((t) => t.id)).toEqual(['h0', 'h1']);
+    expect(availableKinds(liiteri, run(['b0', 'a0', 'h1']))).toEqual(['firewood']);
+    expect(available(liiteri, run(['b0', 'a0', 'h1', 'h0'])).map((t) => t.id)).toEqual(['b1']);
+  });
+  it('six logs fill the shed: a half never hangs over an empty place', () => {
+    const halves = liiteri.targets.filter((t) => t.kind === 'firewood');
+    expect(halves).toHaveLength(12);
+    let p = newProject('liiteri', 'p');
+    while (p.phase === 'build') {
+      for (const t of available(liiteri, p).filter((x) => x.kind === 'firewood'))
+        for (const under of halves.filter((x) => x.x === t.x && x.y > t.y)) expect(p.placed).toContain(under.id);
+      p = place(liiteri, p, available(liiteri, p).pop()!.id);
+    }
+    expect(p.phase).toBe('done');
+    expect(progress(liiteri, p)).toEqual([12, 12]);
+  });
+  it('counts stacked halves and shows what is on the block; Peru steps back; a half-split log is saved', () => {
+    const p = run(['b0', 'a0', 'h0']);
+    expect(progress(liiteri, p)).toEqual([1, 12]);
+    expect(trayCount(liiteri, p, 'firewood')).toBe(1);
+    expect(trayCount(liiteri, p, 'axe')).toBeNull();
+    expect(trayCount(liiteri, p, 'bolt')).toBe(5);
+    expect(undo(p).placed).toEqual(['b0', 'a0']);
+    const store = fakeStore();
+    saveData(store, { ...loadData(null), projects: [p] });
+    expect(loadData(store).projects).toEqual([p]);
   });
 });
 
