@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DOMAttributes, type 
 import { BUILDINGS, CARVE_STEPS, FIX, FIX_TOOLS, ITEM_LABEL, KIND_INFO, KIND_LABEL, MATERIALS, PALETTE, ROOM_LABEL, SHUTOFF, TOOLS, getBuilding, type FixTool, type Material, type Tool } from './game/buildings';
 import { isDrag } from './game/gesture';
 import { fitNear, left, missing, recognized, turnNear, whyNotFit } from './game/plan';
-import { canPlace, choices, hintFor, isPlaced, nearestTarget, needsCarve, openTargets, paint, pickKind, place, placeHint, trayKinds, undo, unplaced, whyNot } from './game/rules';
+import { canPlace, choices, hintFor, isPlaced, nearestTarget, needsCarve, openTargets, paint, pickKind, place, placeHint, progress, trayCount, trayKinds, undo, whyNot } from './game/rules';
 import { loadData, newProject, saveData, type Store } from './game/storage';
 import type { Building, Furniture, Item, PieceKind, Project, SaveData, Settings } from './game/types';
 import { CarveLog, FixPiece, HouseOutside, Icon, ItemIcon, PartIcon, Scene, ToolIcon, Outside, planCell } from './Scene';
@@ -32,11 +32,12 @@ function beep(on: boolean, freq = 520, dur = 0.15, at = 0) {
 
 // Ohje (the ? button). The menu screens and the two game modes each get their own instructions.
 const MENU_HELP: [string, string][] = [
-  ['Pelaa', 'Valitse peli: Rakenna, Hirsityöt, Sisätyöt tai Sisusta.'],
+  ['Pelaa', 'Valitse peli: Rakenna, Hirsityöt, Sisätyöt, Sisusta tai Liiteri.'],
   ['Rakenna', 'Rakenna talo palasista. Maalaa se sitten.'],
   ['Hirsityöt', 'Rakenna hirsirunko. Mieti itse, missä järjestyksessä hirret tulevat.'],
   ['Sisätyöt', 'Laita huoneeseen sähköt ja vesi. Valitse oikea kiinnike ja työkalu.'],
   ['Sisusta', 'Sisusta rakennus niin kuin haluat. Huoneesta tulee valmis, kun oikeat huonekalut ovat siellä.'],
+  ['Liiteri', 'Halkaise pölkyt kirveellä. Pinoa halot liiteriin.'],
   ['Tallennus', 'Kaikki tallentuu itsestään. Voit jatkaa myöhemmin.'],
   ['Asetukset', 'Laita päälle äänet, puhe tai suuri teksti.'],
 ];
@@ -54,6 +55,14 @@ const POHJA_HELP: [string, string][] = [
   ['Muut', 'Muut huonekalut sopivat mihin tahansa huoneeseen.'],
   ['Peru', 'Peru kumoaa viimeisimmän muutoksen.'],
   ['Valmis', 'Kun kaikki huoneet ovat valmiina, Valmis tulee Perun viereen. Voit jatkaa myöhemmin.'],
+];
+const LIITERI_HELP: [string, string][] = [
+  ['Pölkky', 'Nosta pölkky alustalle. Napauta kohtaa, jossa on ＋.'],
+  ['Kirves', 'Napauta pölkkyä. Se halkeaa kahdeksi haloksi.'],
+  ['Halko', 'Pinoa halot liiteriin. Napauta kohtaa, jossa on ＋.'],
+  ['Vetäminen', 'Voit myös vetää pölkyn, kirveen ja halon alta kuvaan.'],
+  ['Peru', 'Peru kumoaa viimeisimmän vaiheen.'],
+  ['Valmis', 'Kun liiteri on täynnä, paina Valmis.'],
 ];
 const FIT_HINT = {
   wall: 'Tähän se ei mahdu. Kokeile toista kohtaa.',
@@ -114,7 +123,8 @@ const tryHint = (b: Building, lit: PieceKind[]) => {
 
 const status = (b: Building, p: Project) =>
   p.phase === 'done' ? '✓ Valmis' : p.phase === 'paint' ? 'Maalattavana'
-    : b.plan ? `Kesken: ${b.plan.goal.length - missing(b.plan, p.furniture ?? []).length} / ${b.plan.goal.length} huonetta` : `Kesken: ${p.placed.length} / ${b.targets.length}`;
+    : b.plan ? `Kesken: ${b.plan.goal.length - missing(b.plan, p.furniture ?? []).length} / ${b.plan.goal.length} huonetta` : `Kesken: ${progress(b, p).join(' / ')}`;
+const doneText = (b: Building) => (b.mode === 'liiteri' ? 'Liiteri on täynnä!' : `${b.name} on valmis!`);
 
 export default function App() {
   const [data, setData] = useState<SaveData>(() => loadData(store()));
@@ -133,6 +143,8 @@ export default function App() {
   const [selPiece, setSelPiece] = useState<string | null>(null);
   const [history, setHistory] = useState<Furniture[][]>([]);
   // Rakenna: colours before each paint, for Peru (not saved).
+  // Liiteri: the axe just used, so its swing plays once and never on Peru or reopening (not saved).
+  const [swung, setSwung] = useState<string | null>(null);
   const [painted, setPainted] = useState<Project['colors'][]>([]);
   // A piece being dragged (from the tray, or `id` when already placed) and where it would land.
   const planDrag = useRef<{ item: Item; id?: string; x: number; y: number; active: boolean } | null>(null);
@@ -201,7 +213,7 @@ export default function App() {
   function finish() {
     if (!project || !building) return;
     update({ ...project, phase: 'done' });
-    say(`Hienoa! ${building.name} on valmis.`);
+    say(`Hienoa! ${doneText(building)}`);
     fanfare(sound);
     go('finish');
   }
@@ -217,8 +229,8 @@ export default function App() {
     const p = fresh ?? data.projects.find((x) => x.id === id);
     const b = p && getBuilding(p.buildingId);
     if (!p || !b) return;
-    setOpenId(id); setSelKind(null); setSelColor(1); setLit([]); setSelItem(null); setSelPiece(null); setHistory([]); setPainted([]);
-    say(b.plan ? `Sisusta ${b.name.toLowerCase()}. Vedä huonekalu alta kuvaan.` : p.phase === 'build' ? hintFor(b, p, null) : b.mode === 'runko' ? 'Runko on valmis.' : b.mode === 'sisa' ? tryHint(b, []) : 'Valitse väri. Napauta sitten osaa.');
+    setOpenId(id); setSelKind(null); setSelColor(1); setLit([]); setSelItem(null); setSelPiece(null); setHistory([]); setPainted([]); setSwung(null);
+    say(b.plan ? `Sisusta ${b.name.toLowerCase()}. Vedä huonekalu alta kuvaan.` : p.phase === 'build' ? hintFor(b, p, null) : b.mode === 'runko' ? 'Runko on valmis.' : b.mode === 'liiteri' ? 'Liiteri on täynnä. Hienoa!' : b.mode === 'sisa' ? tryHint(b, []) : 'Valitse väri. Napauta sitten osaa.');
     go('game');
   }
   function create(buildingId: string, carve = false) {
@@ -254,13 +266,15 @@ export default function App() {
     }
     const next = place(building, project, id);
     update(next);
+    setSwung(kind === 'axe' ? id : null);
     // The chosen piece stays chosen (pickKind drops it once none is left), so repeats like wall logs need no re-tap.
     if (next.phase !== 'build') {
       setSelColor(1);
-      say(building.mode === 'runko' ? 'Runko on valmis! Hienoa!' : building.mode === 'sisa' ? `${building.name} on valmis! Hienoa! ${tryHint(building, [])}` : 'Rakennus on valmis! Hienoa! Maalaa halutessasi.');
+      say(building.mode === 'runko' ? 'Runko on valmis! Hienoa!' : building.mode === 'liiteri' ? 'Liiteri on täynnä! Hienoa!' : building.mode === 'sisa' ? `${building.name} on valmis! Hienoa! ${tryHint(building, [])}` : 'Rakennus on valmis! Hienoa! Maalaa halutessasi.');
       fanfare(sound);
     } else {
-      beep(sound);
+      // The chop is heard when the axe lands, not when the swing starts.
+      if (kind === 'axe') beep(sound, 300, 0.12, still ? 0 : 0.7); else beep(sound);
       say('Hyvä! ' + (building.mode === 'runko' ? `${KIND_INFO[kind] ?? ''} ` : '') + hintFor(building, next, kind));
     }
   }
@@ -443,11 +457,13 @@ export default function App() {
     </div>
   );
   let body: JSX.Element;
+  const kindsOfMode = BUILDINGS.filter((b) => b.mode === mode);
   const mine = data.projects.filter((p) => getBuilding(p.buildingId)?.mode === mode);
   // Pick and new screen texts: title, new button, empty list, choose title.
   const T = runko ? ['Hirsityöt', 'Uusi runko', 'Ei vielä runkoja.', 'Valitse runko']
     : mode === 'sisa' ? ['Sisätyöt', 'Uusi huone', 'Ei vielä huoneita.', 'Valitse huone']
     : mode === 'pohja' ? ['Sisusta', 'Uusi rakennus', 'Ei vielä rakennuksia.', 'Valitse rakennus']
+    : mode === 'liiteri' ? ['Liiteri', 'Uusi liiteri', 'Ei vielä liitereitä.', 'Valitse liiteri']
     : ['Rakennukseni', 'Uusi rakennus', 'Ei vielä rakennuksia.', 'Valitse rakennus'];
   if (view === 'home') {
     body = (
@@ -470,6 +486,7 @@ export default function App() {
           <button className="main big1" onClick={() => { setMode('runko'); go('pick'); }}>🪓 Hirsityöt</button>
           <button className="main big1" onClick={() => { setMode('sisa'); go('pick'); }}>🔧 Sisätyöt</button>
           <button className="main big1" onClick={() => { setMode('pohja'); go('pick'); }}>🛋️ Sisusta</button>
+          <button className="main big1" onClick={() => { setMode('liiteri'); go('pick'); }}>🪵 Liiteri</button>
         </div>
       </>
     );
@@ -477,7 +494,7 @@ export default function App() {
     body = (
       <>
         <div className="bar"><button onClick={() => go('modes')}>← Takaisin</button><h1>{T[0]}</h1>{help}</div>
-        <div className="col"><button className="main big1" onClick={() => go('new')}>＋ {T[1]}</button></div>
+        <div className="col"><button className="main big1" onClick={() => (kindsOfMode.length === 1 ? create(kindsOfMode[0]!.id) : go('new'))}>＋ {T[1]}</button></div>
         {!mine.length && <p className="ctr">{T[2]} Aloita uusi.</p>}
         <div className="menu">
           {mine.map((p) => {
@@ -515,7 +532,7 @@ export default function App() {
       <>
         <div className="bar"><button onClick={() => go('pick')}>← Takaisin</button><h1>{T[3]}</h1>{help}</div>
         <div className="menu">
-          {BUILDINGS.filter((b) => b.mode === mode).map((b) => (
+          {kindsOfMode.map((b) => (
             <div className="card" key={b.id}>
               <button className="proj" onClick={() => (b.mode === 'runko' ? setAsking(b.id) : create(b.id))} aria-label={`Rakenna: ${b.name}`}>
                 <Scene building={b} project={{ id: '', buildingId: b.id, placed: b.targets.map((t) => t.id), colors: {}, phase: 'done' }} thumb />
@@ -555,6 +572,7 @@ export default function App() {
         {topic === 'menu' && list(MENU_HELP)}
         {topic === 'build' && list(BUILD_HELP)}
         {topic === 'pohja' && list([...POHJA_HELP.slice(0, 2), ...(helpBack === 'game' && building?.plan?.recipes.map((r): [string, string] => [ROOM_LABEL[r.room], r.text]) || []), ...POHJA_HELP.slice(2)])}
+        {topic === 'liiteri' && list(LIITERI_HELP)}
         {topic === 'sisa' && (
           <>
             {list(BUILD_HELP.slice(0, 3))}
@@ -624,7 +642,7 @@ export default function App() {
   } else if (view === 'finish' && building && project) {
     body = (
       <div className="col finish">
-        <h1>✓ {building.name} on valmis!</h1>
+        <h1>✓ {doneText(building)}</h1>
         <div className="stage">{building.plan ? <Outside building={building} project={project} still={still} />
           : building.mode ? <Scene building={building} project={project} thumb /> : <HouseOutside building={building} project={project} still={still} />}</div>
         <button className="main big1" onClick={() => go('pick')}>Takaisin</button>
@@ -672,7 +690,7 @@ export default function App() {
       </>
     );
   } else if (building && shown && project) {
-    const count = `Palat ${shown.placed.length} / ${building.targets.length}`;
+    const count = `${building.mode === 'liiteri' ? 'Halot' : 'Palat'} ${progress(building, shown).join(' / ')}`;
     body = (
       <>
         <div className="bar">
@@ -689,16 +707,19 @@ export default function App() {
             }}
             onPaint={building.mode ? undefined : paintPiece}
             onUse={building.mode === 'sisa' ? tryPiece : undefined} lit={lit}
+            swing={!!swung && shown.placed[shown.placed.length - 1] === swung}
           />
         </div>
         {shown.phase === 'build' ? (
           <div className="tray" role="group" aria-label="Palat">
             {arrow(-1)}
             <div ref={trayRef} className={trayScrolls ? 'strip scrolls' : 'strip'}>
-              {kinds.map((k) => (
+              {kinds.map((k) => {
+                const n = trayCount(building, shown, k);
+                return (
                 <button
                   key={k} className="piece drag" aria-pressed={sel === k}
-                  aria-label={`${KIND_LABEL[k]}, ${unplaced(building, shown, k)} jäljellä`}
+                  aria-label={KIND_LABEL[k] + (n === null ? '' : `, ${n} jäljellä`)}
                   onPointerDown={(e) => {
                     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not supported */ }
                     drag.current = { kind: k, x: e.clientX, y: e.clientY, active: false };
@@ -721,12 +742,13 @@ export default function App() {
                     setSelKind(k); say(placeHint(k));
                   }}
                 >
-                  <Icon kind={k} lean={building.targets.some((t) => t.kind === k && t.lean)} /><span>{KIND_LABEL[k]} × {unplaced(building, shown, k)}</span>
+                  <Icon kind={k} lean={building.targets.some((t) => t.kind === k && t.lean)} /><span>{KIND_LABEL[k]}{n !== null && ` × ${n}`}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
             {arrow(1)}
-            <button disabled={shown.placed.length === 0} onClick={() => { update(undo(project)); say('Peruttu.'); }}>↶ Peru</button>
+            <button disabled={shown.placed.length === 0} onClick={() => { update(undo(project)); setSwung(null); say('Peruttu.'); }}>↶ Peru</button>
           </div>
         ) : building.mode ? (
           // A finished frame or room has nothing left to do here: the big ✓ Valmis takes the tray's place.

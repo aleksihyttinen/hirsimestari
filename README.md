@@ -27,10 +27,11 @@ npm run preview    # kokeile tuotantoversiota (PWA ja offline toimivat vain täs
 
 ## Päätökset
 
-- Neljä pelitapaa: Rakenna (talot), Hirsityöt (hirsirungot, joissa järjestys pitää päätellä itse; erikoishirret voi halutessaan veistää; runkoja ei maalata), Sisätyöt (huoneen sähkö- ja vesityöt) ja Sisusta (pohjapiirroksen kalustus).
+- Viisi pelitapaa: Rakenna (talot), Hirsityöt (hirsirungot, joissa järjestys pitää päätellä itse; erikoishirret voi halutessaan veistää; runkoja ei maalata), Sisätyöt (huoneen sähkö- ja vesityöt), Sisusta (pohjapiirroksen kalustus) ja Liiteri (halkojen teko ja pinoaminen).
 - Hirsityöt: Aitan runko (kulmakivillä), Mökin runko ja Omakotitalon runko.
 - Sisätyöt: Keittiö, Kylpyhuone ja Sauna (sähkökiuas). Ensin katkaistaan virta ja suljetaan vesi napauttamalla sähkökeskusta ja pääventtiiliä. Jokainen osa kiinnitetään: valitse oikea kiinnike ja työkalu kolmesta vaihtoehdosta (järjestys vaihtuu), ja napauta kiinnityskohdat. Lopuksi vesi avataan ja virta kytketään takaisin. Valmiissa huoneessa voi kokeilla valoa, vettä ja kiuasta.
 - Sisusta: Pihasauna, Mökki ja Omakotitalo ylhäältä nähtynä. Huonekalut vedetään tai napautetaan vapaasti paikoilleen, ja niitä voi siirtää, kääntää ja poistaa. Kun huoneessa on oikeat huonekalut (esim. sänky ja yöpöytä vierekkäin), peli tunnistaa huoneen ja kehuu. Pesutilat ovat valmiina.
+- Liiteri: nosta pölkky alustalle, halkaise se kirveellä ja pinoa kaksi halkoa liiteriin. Kuusi pölkkyä täyttää liiterin.
 - Jokaisessa näkymässä on ?-nappi, joka avaa siihen sopivan ohjeen. Pelinäkymissä sen vieressä on 🔊-nappi, joka lukee ohjeen kerran ääneen.
 - Valmis-nappi avaa loppunäkymän: Rakenna-talo kasvaa syvyyteen ja Sisusta-pohjapiirros kääntyy ulkoa nähdyksi taloksi, jonka seinät nousevat ja katto laskeutuu paikalleen. Rungot ja huoneet näytetään valmiina kuvina.
 - Valmis on Peru-napin vieressä (Sisustassa vasta kun kaikki huoneet ovat valmiina; puhelimessa omalla rivillään). Valmiissa rungossa ja huoneessa iso Valmis-nappi korvaa palarivin. Maalatessa Peru peruu viimeisen maalauksen.
